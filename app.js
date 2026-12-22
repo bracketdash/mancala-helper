@@ -55,7 +55,7 @@ function render(minnie) {
     pit.classList.toggle("empty", n === 0); // an empty pit can't be played
     pit.classList.toggle("suggested", same(best, [r, c]));
     pit.classList.toggle("picked", !!editing && same(editing.at, [r, c]));
-    pit.setAttribute("aria-label", `${nameOf([r, c])}: ${plural(n)}` + (editing ? ", tap to set" : ""));
+    pit.setAttribute("aria-label", `${nameOf([r, c])}: ${plural(n)}` + (editing ? ", tap to set" : same(best, [r, c]) ? ", best move" : ""));
   }));
 
   stonesEl.hidden = !editing;
@@ -107,7 +107,7 @@ function hintText(minnie, state, player, over, aiTurn) {
   if (!scores) return "Thinking…";
   if (!scores.length) return "";
   const { move, depth } = scores[0];
-  return `Best move, looking ${depth} moves ahead: the highlighted pit.` + moveNote(state, player, move);
+  return `Best move, looking ${depth} ${depth === 1 ? "move" : "moves"} ahead: the highlighted pit.` + moveNote(state, player, move);
 }
 
 /* ---------- thinking ---------- */
@@ -182,6 +182,7 @@ function stopEditing(minnie) {
   editing = null;
   if (JSON.stringify(next) !== JSON.stringify(state)) minnie.pushState(next, player);
   else if (player !== was) minnie.replaceState(state, player);
+  else if (minnie.isAiTurn()) minnie.replaceState(state, player); // nothing changed, but MinnieMax was given this side meanwhile
   else think(minnie); // nothing changed: just show the advice again
 }
 
@@ -194,7 +195,7 @@ new MinnieMax({
   getMoves: ({ state, player }) => M.getMoves(state, player),
   getNextState: ({ state, player, move }) => M.getNextState(state, player, move),
   getStateScore: ({ state, player }) => M.getStateScore(state, player),
-  isGameOver: ({ state }) => M.isOver(state),
+  isGameOver: ({ state }) => !!editing || M.isOver(state), // MinnieMax waits while the board is being edited
   onChange: ({ minnie }) => {
     // Undo and New Game drop an unfinished edit; changing how hard to think keeps it.
     if (editing && (minnie.history.length !== editing.length || minnie.getState() !== editing.top)) editing = null;
