@@ -1,9 +1,11 @@
 const M = window.Mancala;
-const STORAGE_KEY = "mancalahelper";
+const STORAGE_KEY = "mancalahelper", FLIP_KEY = "mancalahelper-flipped";
 
 const containerEl = document.querySelector(".ps-container");
 const statusEl = document.getElementById("status");
 const hintEl = document.getElementById("hint");
+const flipEl = document.getElementById("flip");
+const undoEl = document.getElementById("undo");
 const turnEl = document.getElementById("switch-turn");
 const editEl = document.getElementById("edit");
 const clearEl = document.getElementById("clear");
@@ -12,10 +14,13 @@ const stonesLabel = document.getElementById("stones-label");
 const stonesOut = document.getElementById("stones-count");
 const fewerEl = document.getElementById("fewer");
 const moreEl = document.getElementById("more");
+const boardEl = document.querySelector(".board"), pocketsEl = document.querySelector(".smol-pockets");
 const rows = [...document.querySelectorAll(".board .row")];
+const pits = rows.map((row) => [...row.children]);
 const stores = [...document.querySelectorAll(".board .big-pocket")];
 
 let settingAt = null; // the pit or store being set while the board is being edited
+let flipped = false; // is the board turned around, for someone sitting on the other side?
 let scores = null;  // MinnieMax's scored moves for the board shown, once they're in
 
 /* ---------- the position ---------- */
@@ -23,11 +28,26 @@ let scores = null;  // MinnieMax's scored moves for the board shown, once they'r
 /** What the board shows: the game, or the board being edited. */
 const shown = (minnie) => minnie.editing || minnie.getState();
 
-/** A pit's or store's name: [row, column], or ["big", 0 | 1] for a store. */
-const nameOf = ([r, c]) => (r === "big" ? `${c ? "Bottom" : "Top"} store` : `${r ? "Bottom" : "Top"} pit ${c + 1}`);
+/** Bottom or Top, whichever side of the screen a player is on: turning the board around swaps them. */
+const sideOf = (player) => M.NAMES[flipped ? M.other(player) : player];
+const sideOfRow = (r) => sideOf(M.rowOf(1) === r ? 1 : 2);
+
+/** A pit's or store's name: [row, column], or ["big", 0 | 1] for a store. Pits count from the left. */
+const nameOf = ([r, c]) => (r === "big" ? `${sideOfRow(c)} store` : `${sideOfRow(r)} pit ${flipped ? M.PITS - c : c + 1}`);
 const stonesIn = (state, [r, c]) => (r === "big" ? state.bigPockets[c] : state.smolPockets[r][c]);
 const plural = (n) => `${n} ${n === 1 ? "stone" : "stones"}`;
 const same = (a, b) => !!a && !!b && a[0] === b[0] && a[1] === b[1];
+
+/* ---------- which way up ---------- */
+
+/** Show the board from the first player's side (false) or the second's (true). */
+function turnAround(way) {
+  flipped = way;
+  const turn = (list) => (flipped ? list.slice().reverse() : list);
+  rows.forEach((row, r) => row.append(...turn(pits[r])));
+  pocketsEl.append(...turn(rows));
+  boardEl.append(...turn([stores[0], pocketsEl, stores[1]]));
+}
 
 /* ---------- drawing ---------- */
 
@@ -37,10 +57,13 @@ function render(minnie) {
   const aiTurn = minnie.isAiTurn(); // MinnieMax is choosing its own move
   const best = !minnie.editing && !over && scores ? scores[0].move : null;
 
-  containerEl.classList.toggle("one", player === 1);
-  containerEl.classList.toggle("two", player === 2);
+  // Whose turn it is, by row: "one" is the bottom row.
+  containerEl.classList.toggle("one", (player === 1) !== flipped);
+  containerEl.classList.toggle("two", (player === 2) !== flipped);
   containerEl.classList.toggle("ai-turn", aiTurn);
   containerEl.classList.toggle("editing", !!minnie.editing);
+
+  const last = minnie.editing ? [] : M.lastMoves(minnie.history);
 
   stores.forEach((el, c) => {
     const n = state.bigPockets[c];
@@ -50,12 +73,14 @@ function render(minnie) {
     el.setAttribute("aria-label", `${nameOf(["big", c])}: ${plural(n)}` + (minnie.editing ? ", tap to set" : ""));
   });
   state.smolPockets.forEach((row, r) => row.forEach((n, c) => {
-    const pit = rows[r].children[c];
+    const pit = pits[r][c];
     pit.textContent = n;
     pit.classList.toggle("empty", n === 0); // an empty pit can't be played
+    const sown = last.some((at) => same(at, [r, c]));
+    pit.classList.toggle("last", sown);
     pit.classList.toggle("suggested", same(best, [r, c]));
     pit.classList.toggle("picked", !!minnie.editing && same(settingAt, [r, c]));
-    pit.setAttribute("aria-label", `${nameOf([r, c])}: ${plural(n)}` + (minnie.editing ? ", tap to set" : same(best, [r, c]) ? ", best move" : ""));
+    pit.setAttribute("aria-label", `${nameOf([r, c])}: ${plural(n)}` + (sown ? ", sown last turn" : "") + (minnie.editing ? ", tap to set" : same(best, [r, c]) ? ", best move" : ""));
   }));
 
   stonesEl.hidden = !minnie.editing;
@@ -70,16 +95,17 @@ function render(minnie) {
   statusEl.classList.toggle("is-over", over);
   if (over) {
     // The end: every stone is in a store, so say who won.
-    const [top, bottom] = state.bigPockets;
+    const [top, bottom] = flipped ? state.bigPockets.slice().reverse() : state.bigPockets;
     statusEl.textContent =
       bottom === top ? `It's a draw, ${bottom} each.`
         : bottom > top ? `Bottom player wins, ${bottom} to ${top}!`
           : `Top player wins, ${top} to ${bottom}!`;
   } else {
-    statusEl.textContent = `${M.NAMES[player]} player to move`;
+    statusEl.textContent = `${sideOf(player)} player to move`;
   }
   hintEl.textContent = hintText(minnie, state, player, over, aiTurn);
-  turnEl.textContent = M.NAMES[M.other(player)] + "'s turn instead";
+  undoEl.disabled = !minnie.canUndo();
+  turnEl.textContent = sideOf(M.other(player)) + "'s turn instead";
   turnEl.disabled = aiTurn;
   editEl.textContent = minnie.editing ? "Done" : "Edit board";
   editEl.disabled = aiTurn;
@@ -102,7 +128,7 @@ function moveNote(state, player, move) {
 function hintText(minnie, state, player, over, aiTurn) {
   if (minnie.editing) return "Tap a pit or store, then set its stones with − and +. Tap Done when the board matches yours.";
   if (over) return "Undo a move, edit the board or start a new game.";
-  if (aiTurn) return `MinnieMax is choosing the ${M.NAMES[player].toLowerCase()} player's move…`;
+  if (aiTurn) return `MinnieMax is choosing the ${sideOf(player).toLowerCase()} player's move…`;
   if (!minnie.shouldShowBestMove()) return "Your move: tap one of your pits to sow its stones.";
   if (!scores) return "Thinking…";
   const { move, depth } = scores[0];
@@ -160,6 +186,8 @@ function stopEditing(minnie) {
   minnie.stopEditing(M.stateFor(minnie.editing.state));
 }
 
+turnAround(Playset.store.read(FLIP_KEY, false) === true);
+
 new MinnieMax({
   el: document.querySelector(".minniemax"),
   localStorageKey: STORAGE_KEY,
@@ -172,10 +200,16 @@ new MinnieMax({
   isGameOver: ({ state }) => M.isOver(state),
   onChange: ({ minnie }) => think(minnie),
   onReady: ({ minnie }) => {
-    rows.forEach((row, r) => [...row.children].forEach((pit, c) => pit.addEventListener("click", () => tapPit(minnie, [r, c]))));
+    pits.forEach((row, r) => row.forEach((pit, c) => pit.addEventListener("click", () => tapPit(minnie, [r, c]))));
     stores.forEach((store, c) => store.addEventListener("click", () => tapPit(minnie, ["big", c])));
     fewerEl.addEventListener("click", () => step(minnie, -1));
     moreEl.addEventListener("click", () => step(minnie, 1));
+    flipEl.addEventListener("click", () => {
+      turnAround(!flipped);
+      Playset.store.write(FLIP_KEY, flipped);
+      render(minnie);
+    });
+    undoEl.addEventListener("click", () => minnie.undo());
     turnEl.addEventListener("click", () => minnie.switchTurn());
     editEl.addEventListener("click", () => (minnie.editing ? stopEditing(minnie) : startEditing(minnie)));
     clearEl.addEventListener("click", () => {

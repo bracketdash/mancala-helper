@@ -3,7 +3,7 @@
 const Random = require("playset/utils").random;
 const game = require("../mancala.js");
 
-const { check, same, done } = require("./check.js").suite();
+const { check, eq, same, done } = require("./check.js").suite();
 // Row 0 is player two's (top), row 1 is player one's (bottom). Stores: [left = player two, right = player one].
 const state = (top, bottom, stores = [0, 0]) => ({ bigPockets: stores, smolPockets: [top, bottom] });
 const play = (s, player, move) => game.getNextState(s, player, move);
@@ -103,6 +103,33 @@ const total = (s) => s.bigPockets[0] + s.bigPockets[1] + s.smolPockets.flat().re
   check("the board given is left as it was", s1.smolPockets[0][0] === 3);
   check("a board can hold up to 72 stones: a pit goes up to what's left", game.most(game.initialState(), [1, 0]) === 28 && game.most(game.initialState(), ["big", 1]) === 24);
   check("and no further once it's full", game.most(state([12, 12, 12, 12, 12, 12], [0, 0, 0, 0, 0, 0]), [1, 3]) === 0);
+}
+
+{
+  /* ---------- the last turn, marked on the board ---------- */
+  const G = require("../mancala.js");
+  let wrong = 0, runs = 0, found = 0, all = 0;
+  for (let g = 0; g < 30; g++) {
+    const history = [{ state: G.initialState(), player: 1 }];
+    let turn = [], mover = 0;
+    for (let k = 0; k < 80; k++) {
+      const { state, player } = history[history.length - 1], moves = G.isOver(state) ? [] : G.getMoves(state, player);
+      if (!moves.length) break;
+      const m = moves[Math.floor(Math.random() * moves.length)], next = G.getNextState(state, player, m);
+      turn = player === mover ? [m, ...turn] : [m];
+      mover = player;
+      history.push(next);
+      if (turn.length > 1) runs++;
+      const last = G.lastMoves(history);
+      all++;
+      if (last.length === turn.length) found++;
+      if (JSON.stringify(last) !== JSON.stringify(turn.slice(0, last.length))) wrong++;
+    }
+  }
+  eq("the last turn is found in random games, every pit of it", wrong, 0);
+  check("nearly always all of it, as two moves seldom leave the same stones", found > all * 0.95, { found, all });
+  check("some of those turns had more than one move", runs > 10, runs);
+  eq("no last turn in a new game", G.lastMoves([{ state: G.initialState(), player: 1 }]), []);
 }
 
 done();

@@ -24,7 +24,7 @@
             <h2>How to play Mancala</h2>
             <p>Mancala is a game of sowing stones around a board. You pick up stones and drop them one at a time, trying to end up with more in your store than your opponent.</p>
             <h3>The board</h3>
-            <p>Each player has a row of six pits and a store, the big pit on their right. Every pit starts with 4 stones, and the stores start empty. The Bottom player goes first.</p>
+            <p>Each player has a row of six pits and a store, the big pit on their right. Every pit starts with 4 stones, and the stores start empty. The Bottom player goes first, or the Top player if you've turned the board around.</p>
             <h3>How a turn works</h3>
             <ol>
               <li>Pick up all the stones from one of your pits.</li>
@@ -45,7 +45,11 @@
         </div>
       </header>
       <div class="ps-container one">
-        <p class="ps-turn" id="status" aria-live="polite"></p>
+        <div class="turn-line">
+          <button type="button" class="ps-btn--icon" id="flip" aria-label="Turn the board around" title="Turn the board around"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M8 20V5" /><path d="M4 9l4-4 4 4" /><path d="M16 4v15" /><path d="M12 15l4 4 4-4" /></svg></button>
+          <p class="ps-turn" id="status" aria-live="polite"></p>
+          <button type="button" class="ps-btn--icon" id="undo" aria-label="Undo move" title="Undo move"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M8 5L4 9l4 4" /><path d="M4 9h10a5.5 5.5 0 0 1 0 11h-3" /></svg></button>
+        </div>
         <div class="board">
           <button type="button" class="ps-plain big-pocket" disabled>0</button>
           <div class="smol-pockets">
@@ -104,6 +108,7 @@
       </div>
     </main>
     <script src="https://cdn.jsdelivr.net/npm/playset@^1.3/playset.js"></script>
+    <script src="https://cdn.jsdelivr.net/npm/playset@^1.3/plugins/utils/playset-utils.js"></script>
     <script src="https://cdn.jsdelivr.net/npm/minnie-max@^7.1/minnie-max.js"></script>
     <script src="https://cdn.jsdelivr.net/npm/minnie-max@^7.1/minnie-max-controls.js"></script>
     <script src="mancala.js"></script>

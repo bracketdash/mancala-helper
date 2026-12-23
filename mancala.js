@@ -116,9 +116,27 @@
     return MAX_STONES - total(state) + here;
   }
 
+  /**
+   * The pits sown on the last turn, to mark them on the board: more than one when ending in the
+   * store earned another go. None after a new game or an edited board,
+   * or when there's no way to tell: a few last moves end the game with the same stones.
+   */
+  function lastMoves(history) {
+    const same = (a, b) => a.bigPockets.join() === b.bigPockets.join() && a.smolPockets.join() === b.smolPockets.join();
+    const pits = [];
+    for (let i = history.length - 1; i > 0; i--) {
+      const { state, player } = history[i - 1];
+      if (pits.length && player !== history[history.length - 2].player) break;
+      const ways = getMoves(state, player).filter((m) => same(getNextState(state, player, m).state, history[i].state));
+      if (ways.length !== 1) break;
+      pits.push(ways[0]);
+    }
+    return pits;
+  }
+
   const api = {
     PITS, MAX_STONES, NAMES, RING, other, rowOf, total, initialState, isOver, getMoves, landing,
-    getNextState, getStateScore, isValid, stateFor, most,
+    getNextState, getStateScore, isValid, stateFor, most, lastMoves,
   };
   if (typeof module === "object" && module.exports) module.exports = api;
   else root.Mancala = api;
