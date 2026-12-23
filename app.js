@@ -28,6 +28,10 @@ let showing = null; // the board partway through the last move, while its stones
 let sowTimer = 0;
 let moving = [];     // the pits lit up as their stones land
 
+// The move behind each board MinnieMax could go to next. Several moves can make the same board, so the
+// board alone doesn't always say which one it played.
+const madeBy = new WeakMap();
+
 /* ---------- the position ---------- */
 
 /** What the board shows: the game, or the board being edited. */
@@ -168,8 +172,8 @@ function startSowing(minnie) {
   played = null;
   stopMoving();
   if (!isNew || matchMedia("(prefers-reduced-motion: reduce)").matches) return;
-  const move = mine || M.lastMoves(history)[0];
-  if (!move) return; // the board was edited, or there's no telling which move it was
+  const move = mine || madeBy.get(now.state) || M.lastMoves(history)[0];
+  if (!move) return; // the board was edited, or the turn handed over
   const steps = M.sowing(before.state, before.player, move);
   const pace = Math.min(200, 2200 / steps.length) / rate(); // a big handful goes quicker
   minnie.minMoveTime = pace * steps.length + 500 / rate(); // MinnieMax's next move waits for it
@@ -251,7 +255,11 @@ new MinnieMax({
   getStateKey: ({ state, player }) => state.bigPockets.join() + "|" + state.smolPockets.join("|") + "|" + player,
   initialState: M.initialState(),
   getMoves: ({ state, player }) => M.getMoves(state, player),
-  getNextState: ({ state, player, move }) => M.getNextState(state, player, move),
+  getNextState: ({ minnie, state, player, move }) => {
+    const next = M.getNextState(state, player, move);
+    if (minnie && state === minnie.getState().state) madeBy.set(next.state, move); // a move from here, not one further ahead
+    return next;
+  },
   getStateScore: ({ state, player }) => M.getStateScore(state, player),
   isGameOver: ({ state }) => M.isOver(state),
   onChange: ({ minnie }) => think(minnie),
