@@ -15,13 +15,13 @@ const moreEl = document.getElementById("more");
 const rows = [...document.querySelectorAll(".board .row")];
 const stores = [...document.querySelectorAll(".board .big-pocket")];
 
+let settingAt = null; // the pit or store being set while the board is being edited
 let scores = null;  // MinnieMax's scored moves for the board shown, once they're in
-let editing = null; // { state, at, player, top, length } while the board is being edited; `at` is the picked pit
 
 /* ---------- the position ---------- */
 
 /** What the board shows: the game, or the board being edited. */
-const shown = (minnie) => (editing ? { state: editing.state, player: editing.player } : minnie.getState());
+const shown = (minnie) => minnie.editing || minnie.getState();
 
 /** A pit's or store's name: [row, column], or ["big", 0 | 1] for a store. */
 const nameOf = ([r, c]) => (r === "big" ? `${c ? "Bottom" : "Top"} store` : `${r ? "Bottom" : "Top"} pit ${c + 1}`);
@@ -33,38 +33,38 @@ const same = (a, b) => !!a && !!b && a[0] === b[0] && a[1] === b[1];
 
 function render(minnie) {
   const { state, player } = shown(minnie);
-  const over = !editing && M.isOver(state);
-  const aiTurn = !editing && minnie.isAiTurn(); // MinnieMax is choosing its own move
-  const best = !editing && !over && scores && scores.length ? scores[0].move : null;
+  const over = !minnie.editing && M.isOver(state);
+  const aiTurn = minnie.isAiTurn(); // MinnieMax is choosing its own move
+  const best = !minnie.editing && !over && scores ? scores[0].move : null;
 
   containerEl.classList.toggle("one", player === 1);
   containerEl.classList.toggle("two", player === 2);
   containerEl.classList.toggle("ai-turn", aiTurn);
-  containerEl.classList.toggle("editing", !!editing);
+  containerEl.classList.toggle("editing", !!minnie.editing);
 
   stores.forEach((el, c) => {
     const n = state.bigPockets[c];
     el.textContent = n;
-    el.disabled = !editing; // a store is only tapped to set it by hand
-    el.classList.toggle("picked", !!editing && same(editing.at, ["big", c]));
-    el.setAttribute("aria-label", `${nameOf(["big", c])}: ${plural(n)}` + (editing ? ", tap to set" : ""));
+    el.disabled = !minnie.editing; // a store is only tapped to set it by hand
+    el.classList.toggle("picked", !!minnie.editing && same(settingAt, ["big", c]));
+    el.setAttribute("aria-label", `${nameOf(["big", c])}: ${plural(n)}` + (minnie.editing ? ", tap to set" : ""));
   });
   state.smolPockets.forEach((row, r) => row.forEach((n, c) => {
     const pit = rows[r].children[c];
     pit.textContent = n;
     pit.classList.toggle("empty", n === 0); // an empty pit can't be played
     pit.classList.toggle("suggested", same(best, [r, c]));
-    pit.classList.toggle("picked", !!editing && same(editing.at, [r, c]));
-    pit.setAttribute("aria-label", `${nameOf([r, c])}: ${plural(n)}` + (editing ? ", tap to set" : same(best, [r, c]) ? ", best move" : ""));
+    pit.classList.toggle("picked", !!minnie.editing && same(settingAt, [r, c]));
+    pit.setAttribute("aria-label", `${nameOf([r, c])}: ${plural(n)}` + (minnie.editing ? ", tap to set" : same(best, [r, c]) ? ", best move" : ""));
   }));
 
-  stonesEl.hidden = !editing;
-  if (editing) {
-    const n = stonesIn(state, editing.at);
-    stonesLabel.textContent = nameOf(editing.at);
+  stonesEl.hidden = !minnie.editing;
+  if (minnie.editing) {
+    const n = stonesIn(state, settingAt);
+    stonesLabel.textContent = nameOf(settingAt);
     stonesOut.textContent = n;
     fewerEl.disabled = n === 0;
-    moreEl.disabled = n >= M.most(state, editing.at);
+    moreEl.disabled = n >= M.most(state, settingAt);
   }
 
   statusEl.classList.toggle("is-over", over);
@@ -81,10 +81,10 @@ function render(minnie) {
   hintEl.textContent = hintText(minnie, state, player, over, aiTurn);
   turnEl.textContent = M.NAMES[M.other(player)] + "'s turn instead";
   turnEl.disabled = aiTurn;
-  editEl.textContent = editing ? "Done" : "Edit board";
+  editEl.textContent = minnie.editing ? "Done" : "Edit board";
   editEl.disabled = aiTurn;
-  editEl.classList.toggle("ps-btn--primary", !!editing);
-  clearEl.hidden = !editing;
+  editEl.classList.toggle("ps-btn--primary", !!minnie.editing);
+  clearEl.hidden = !minnie.editing;
 }
 
 /** What else the best move does: another turn, or a capture. */
@@ -100,12 +100,11 @@ function moveNote(state, player, move) {
 }
 
 function hintText(minnie, state, player, over, aiTurn) {
-  if (editing) return "Tap a pit or store, then set its stones with − and +. Tap Done when the board matches yours.";
+  if (minnie.editing) return "Tap a pit or store, then set its stones with − and +. Tap Done when the board matches yours.";
   if (over) return "Undo a move, edit the board or start a new game.";
   if (aiTurn) return `MinnieMax is choosing the ${M.NAMES[player].toLowerCase()} player's move…`;
   if (!minnie.shouldShowBestMove()) return "Your move: tap one of your pits to sow its stones.";
   if (!scores) return "Thinking…";
-  if (!scores.length) return "";
   const { move, depth } = scores[0];
   return `Best move, looking ${depth} ${depth === 1 ? "move" : "moves"} ahead: the highlighted pit.` + moveNote(state, player, move);
 }
@@ -115,12 +114,9 @@ function hintText(minnie, state, player, over, aiTurn) {
 function think(minnie) {
   scores = null;
   render(minnie);
-  if (editing || !minnie.shouldShowBestMove()) return; // "Highlight best move" is off, or MinnieMax is to move
-  if (M.isOver(minnie.getState().state)) return;
-  minnie.getScoredMoves().then((scored) => {
-    // null: the board changed while it was waiting to think. []: the game is over.
-    if (!scored || editing || !minnie.shouldShowBestMove()) return;
-    scores = scored;
+  minnie.getSuggestions().then((moves) => {
+    if (!moves) return; // nothing to show, or the board has changed since
+    scores = moves;
     render(minnie);
   });
 }
@@ -137,8 +133,8 @@ function sow(minnie, r, c) {
 
 /** Tap a pit: pick it to set while editing, or sow from it. */
 function tapPit(minnie, at) {
-  if (editing) {
-    editing.at = at;
+  if (minnie.editing) {
+    settingAt = at;
     return render(minnie);
   }
   if (at[0] !== "big") sow(minnie, at[0], at[1]);
@@ -146,44 +142,22 @@ function tapPit(minnie, at) {
 
 /** − and + while editing: one stone fewer or more in the picked pit or store. */
 function step(minnie, by) {
-  if (!editing) return;
-  const { state, at } = editing;
+  if (!minnie.editing) return;
+  const { state } = minnie.editing, at = settingAt;
   const n = Math.max(0, Math.min(stonesIn(state, at) + by, M.most(state, at)));
   if (at[0] === "big") state.bigPockets[at[1]] = n;
   else state.smolPockets[at[0]][at[1]] = n;
   render(minnie);
 }
 
-const copyState = (state) => ({ bigPockets: state.bigPockets.slice(), smolPockets: state.smolPockets.map((row) => row.slice()) });
-
-/** Hand the turn to the other player without moving anything. */
-function switchTurn(minnie) {
-  if (editing) {
-    editing.player = M.other(editing.player);
-    return render(minnie);
-  }
-  if (minnie.isAiTurn()) return;
-  const { state, player } = minnie.getState();
-  minnie.replaceState(state, M.other(player));
-}
-
 function startEditing(minnie) {
-  if (minnie.isAiTurn()) return;
-  const { state, player } = minnie.getState();
-  editing = { state: copyState(state), at: [M.rowOf(player), 0], player, top: minnie.getState(), length: minnie.history.length };
-  think(minnie);
+  settingAt = [M.rowOf(minnie.getState().player), 0];
+  minnie.startEditing();
 }
 
 /** Keep the edited board as a new step, so Undo brings back the old one. */
 function stopEditing(minnie) {
-  const { player } = editing;
-  const { state, player: was } = minnie.getState();
-  const next = M.stateFor(editing.state);
-  editing = null;
-  if (JSON.stringify(next) !== JSON.stringify(state)) minnie.pushState(next, player);
-  else if (player !== was) minnie.replaceState(state, player);
-  else if (minnie.isAiTurn()) minnie.replaceState(state, player); // nothing changed, but MinnieMax was given this side meanwhile
-  else think(minnie); // nothing changed: just show the advice again
+  minnie.stopEditing(M.stateFor(minnie.editing.state));
 }
 
 new MinnieMax({
@@ -195,28 +169,24 @@ new MinnieMax({
   getMoves: ({ state, player }) => M.getMoves(state, player),
   getNextState: ({ state, player, move }) => M.getNextState(state, player, move),
   getStateScore: ({ state, player }) => M.getStateScore(state, player),
-  isGameOver: ({ state }) => !!editing || M.isOver(state), // MinnieMax waits while the board is being edited
-  onChange: ({ minnie }) => {
-    // Undo and New Game drop an unfinished edit; changing how hard to think keeps it.
-    if (editing && (minnie.history.length !== editing.length || minnie.getState() !== editing.top)) editing = null;
-    think(minnie);
-  },
+  isGameOver: ({ state }) => M.isOver(state),
+  onChange: ({ minnie }) => think(minnie),
   onReady: ({ minnie }) => {
     rows.forEach((row, r) => [...row.children].forEach((pit, c) => pit.addEventListener("click", () => tapPit(minnie, [r, c]))));
     stores.forEach((store, c) => store.addEventListener("click", () => tapPit(minnie, ["big", c])));
     fewerEl.addEventListener("click", () => step(minnie, -1));
     moreEl.addEventListener("click", () => step(minnie, 1));
-    turnEl.addEventListener("click", () => switchTurn(minnie));
-    editEl.addEventListener("click", () => (editing ? stopEditing(minnie) : startEditing(minnie)));
+    turnEl.addEventListener("click", () => minnie.switchTurn());
+    editEl.addEventListener("click", () => (minnie.editing ? stopEditing(minnie) : startEditing(minnie)));
     clearEl.addEventListener("click", () => {
-      if (!editing) return;
-      editing.state = { bigPockets: [0, 0], smolPockets: [Array(M.PITS).fill(0), Array(M.PITS).fill(0)] };
+      if (!minnie.editing) return;
+      minnie.editing.state = { bigPockets: [0, 0], smolPockets: [Array(M.PITS).fill(0), Array(M.PITS).fill(0)] };
       render(minnie);
     });
     window.MancalaApp = {
-      minnie, switchTurn,
+      minnie,
       get scores() { return scores; },
-      get editing() { return !!editing; },
+      get editing() { return !!minnie.editing; },
     };
   },
 });

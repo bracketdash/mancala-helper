@@ -84,13 +84,6 @@
   background: var(--ps-accent-hover);
 }
 
-/* What to do next, or the best move: two lines kept free so the page doesn't jump. */
-.hint {
-  margin: var(--ps-space-3) 6px 0;
-  min-height: 2.8em;
-  text-align: center;
-}
-
 /* A store is a button only so it can be set by hand; while playing it just shows its count. */
 .big-pocket:disabled {
   opacity: 1;
@@ -135,14 +128,4 @@
 .stones .ps-stepper svg {
   display: block;
   margin: 0 auto;
-}
-
-/* ---------- tools ---------- */
-
-.tools {
-  display: flex;
-  flex-wrap: wrap;
-  gap: var(--ps-space-2);
-  justify-content: center;
-  margin-top: var(--ps-space-2);
 }
