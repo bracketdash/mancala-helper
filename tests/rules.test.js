@@ -108,7 +108,7 @@ const total = (s) => s.bigPockets[0] + s.bigPockets[1] + s.smolPockets.flat().re
 {
   /* ---------- the last turn, marked on the board ---------- */
   const G = require("../mancala.js");
-  let wrong = 0, runs = 0, found = 0, all = 0;
+  let wrong = 0, runs = 0, found = 0, all = 0, bad = 0, takes = 0;
   for (let g = 0; g < 30; g++) {
     const history = [{ state: G.initialState(), player: 1 }];
     let turn = [], mover = 0;
@@ -119,6 +119,12 @@ const total = (s) => s.bigPockets[0] + s.bigPockets[1] + s.smolPockets.flat().re
       turn = player === mover ? [m, ...turn] : [m];
       mover = player;
       history.push(next);
+      const steps = G.sowing(state, player, m), n = state.smolPockets[m[0]][m[1]], end = steps[steps.length - 1];
+      const drops = steps.slice(1, n + 1), before = G.total(state);
+      if (JSON.stringify(end.state) !== JSON.stringify(next.state)) bad++;
+      if (G.total(steps[0].state) !== before - n || !drops.every((s, i) => s.at.length === 1 && G.total(s.state) === before - n + i + 1)) bad++;
+      if (steps.length > n + 1) takes++;
+      if (!steps.slice(n + 1).every((s) => s.at.length > 1 && G.total(s.state) === before)) bad++;
       if (turn.length > 1) runs++;
       const last = G.lastMoves(history);
       all++;
@@ -126,6 +132,8 @@ const total = (s) => s.bigPockets[0] + s.bigPockets[1] + s.smolPockets.flat().re
       if (JSON.stringify(last) !== JSON.stringify(turn.slice(0, last.length))) wrong++;
     }
   }
+  eq("the steps shown drop one stone at a time and end on the right board", bad, 0);
+  check("with captures among them", takes > 20, takes);
   eq("the last turn is found in random games, every pit of it", wrong, 0);
   check("nearly always all of it, as two moves seldom leave the same stones", found > all * 0.95, { found, all });
   check("some of those turns had more than one move", runs > 10, runs);

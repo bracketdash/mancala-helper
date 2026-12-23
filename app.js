@@ -22,6 +22,11 @@ const stores = [...document.querySelectorAll(".board .big-pocket")];
 let settingAt = null; // the pit or store being set while the board is being edited
 let flipped = false; // is the board turned around, for someone sitting on the other side?
 let scores = null;  // MinnieMax's scored moves for the board shown, once they're in
+let played = null;  // the pit just tapped, for animate()
+let seen = null;    // the last step drawn, so only a new move is animated
+let showing = null; // the board partway through the last move, while its stones are still being sown
+let sowTimer = 0;
+let moving = [];     // the pits lit up as their stones land
 
 /* ---------- the position ---------- */
 
@@ -56,6 +61,7 @@ function render(minnie) {
   const over = !minnie.editing && M.isOver(state);
   const aiTurn = minnie.isAiTurn(); // MinnieMax is choosing its own move
   const best = !minnie.editing && !over && scores ? scores[0].move : null;
+  const counts = showing || state; // the stones to draw: the labels always give the real board
 
   // Whose turn it is, by row: "one" is the bottom row.
   containerEl.classList.toggle("one", (player === 1) !== flipped);
@@ -67,14 +73,14 @@ function render(minnie) {
 
   stores.forEach((el, c) => {
     const n = state.bigPockets[c];
-    el.textContent = n;
+    el.textContent = counts.bigPockets[c];
     el.disabled = !minnie.editing; // a store is only tapped to set it by hand
     el.classList.toggle("picked", !!minnie.editing && same(settingAt, ["big", c]));
     el.setAttribute("aria-label", `${nameOf(["big", c])}: ${plural(n)}` + (minnie.editing ? ", tap to set" : ""));
   });
   state.smolPockets.forEach((row, r) => row.forEach((n, c) => {
     const pit = pits[r][c];
-    pit.textContent = n;
+    pit.textContent = counts.smolPockets[r][c];
     pit.classList.toggle("empty", n === 0); // an empty pit can't be played
     const sown = last.some((at) => same(at, [r, c]));
     pit.classList.toggle("last", sown);
@@ -135,10 +141,59 @@ function hintText(minnie, state, player, over, aiTurn) {
   return `Best move, looking ${depth} ${depth === 1 ? "move" : "moves"} ahead: the highlighted pit.` + moveNote(state, player, move);
 }
 
+/* ---------- showing a move happen ---------- */
+
+/** How many times normal speed to play: the switch in the header (speed.js, shared by all the apps). */
+const rate = () => window.AnimationSpeed?.rate() ?? 1;
+
+/** Stop what's playing: the board is up to date already, so it's just drawn as it is. */
+function stopMoving() {
+  clearTimeout(sowTimer);
+  showing = null;
+  moving.forEach((a) => a.cancel());
+  moving = [];
+}
+
+/**
+ * Show the last move happening: the stones are picked up and dropped one pit at a time, then any
+ * capture. The game itself is already up to date; only the numbers drawn catch up with it.
+ * Only for a new move, not for Undo, editing or a reload.
+ */
+function startSowing(minnie) {
+  const { history } = minnie;
+  const now = history[history.length - 1], before = history[history.length - 2];
+  if (now === seen) return; // only a setting changed
+  const isNew = !!before && before === seen, mine = played;
+  seen = now;
+  played = null;
+  stopMoving();
+  if (!isNew || matchMedia("(prefers-reduced-motion: reduce)").matches) return;
+  const move = mine || M.lastMoves(history)[0];
+  if (!move) return; // the board was edited, or there's no telling which move it was
+  const steps = M.sowing(before.state, before.player, move);
+  const pace = Math.min(200, 2200 / steps.length) / rate(); // a big handful goes quicker
+  minnie.minMoveTime = pace * steps.length + 500 / rate(); // MinnieMax's next move waits for it
+  const tick = (k) => {
+    showing = k < steps.length - 1 ? steps[k].state : null;
+    render(minnie);
+    for (const [r, c] of steps[k].at) {
+      moving.push((r === "big" ? stores[c] : pits[r][c]).animate(
+        [{ transform: k ? "scale(1.16)" : "scale(0.86)", backgroundColor: "var(--ps-piece-yellow)", color: "#1d2327" }, {}],
+        { duration: Math.max(260 / rate(), pace * 1.6), easing: "ease-out" }));
+    }
+    if (showing) sowTimer = setTimeout(tick, k + 2 < steps.length || !isTaking(steps) ? pace : pace + 250 / rate(), k + 1);
+  };
+  tick(0);
+}
+
+/** Does a move end by taking stones (more than one place changes at once)? That step waits a moment longer. */
+const isTaking = (steps) => steps[steps.length - 1].at.length > 1;
+
 /* ---------- thinking ---------- */
 
 function think(minnie) {
   scores = null;
+  startSowing(minnie);
   render(minnie);
   minnie.getSuggestions().then((moves) => {
     if (!moves) return; // nothing to show, or the board has changed since
@@ -153,7 +208,8 @@ function sow(minnie, r, c) {
   const { state, player } = minnie.getState();
   if (minnie.isAiTurn() || M.isOver(state)) return; // MinnieMax is playing this turn itself
   if (r !== M.rowOf(player) || state.smolPockets[r][c] === 0) return;
-  const next = M.getNextState(state, player, [r, c]);
+  played = [r, c];
+  const next = M.getNextState(state, player, played);
   minnie.pushState(next.state, next.player); // redraws through onChange
 }
 
@@ -211,6 +267,7 @@ new MinnieMax({
     });
     undoEl.addEventListener("click", () => minnie.undo());
     turnEl.addEventListener("click", () => minnie.switchTurn());
+    editEl.addEventListener("click", stopMoving);
     editEl.addEventListener("click", () => (minnie.editing ? stopEditing(minnie) : startEditing(minnie)));
     clearEl.addEventListener("click", () => {
       if (!minnie.editing) return;

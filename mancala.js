@@ -63,7 +63,8 @@
     return path[(state.smolPockets[row][col] - 1) % path.length];
   }
 
-  function getNextState(state, player, move) {
+  /** The state after a move. `steps`, when given, is filled in as sowing describes. */
+  function getNextState(state, player, move, steps) {
     const bigPockets = state.bigPockets.slice();
     const smolPockets = state.smolPockets.map((r) => r.slice());
     const mine = rowOf(player);
@@ -71,7 +72,11 @@
     const [row, col] = move;
     let stones = smolPockets[row][col];
     if (stones === 0) return { state, player };
+    const note = (...at) => {
+      if (steps) steps.push({ at, state: { bigPockets: bigPockets.slice(), smolPockets: smolPockets.map((r) => r.slice()) } });
+    };
     smolPockets[row][col] = 0;
+    note([row, col]);
     const start = RING.findIndex(([r, c]) => r === row && c === col);
     const ring = [...RING.slice(start + 1), ...RING.slice(0, start + 1)];
     let i = 0;
@@ -82,15 +87,33 @@
       if (r === "big") bigPockets[c]++;
       else smolPockets[r][c]++;
       stones--;
+      note([r, c]);
     }
     const [lastR, lastC] = ring[(i - 1) % ring.length];
     if (lastR === mine && smolPockets[lastR][lastC] === 1 && smolPockets[theirs][lastC] > 0) {
       bigPockets[mine] += smolPockets[theirs][lastC] + 1;
       smolPockets[theirs][lastC] = 0;
       smolPockets[lastR][lastC] = 0;
+      note([lastR, lastC], [theirs, lastC], ["big", mine]);
     }
     const again = lastR === "big" && lastC === mine;
-    return { state: sweep({ bigPockets, smolPockets }), player: again ? player : other(player) };
+    const end = sweep({ bigPockets, smolPockets });
+    if (steps && end.bigPockets.join() !== bigPockets.join()) {
+      const swept = [0, 1].filter((r) => end.bigPockets[r] !== bigPockets[r]);
+      steps.push({ at: swept.flatMap((r) => [...smolPockets[r].flatMap((n, c) => (n ? [[r, c]] : [])), ["big", r]]), state: end });
+    }
+    return { state: end, player: again ? player : other(player) };
+  }
+
+  /**
+   * A move one step at a time, to show it happening: picking up the stones, dropping each one, then
+   * any capture and any sweep at the end. Each step is { at, state }: the pits and stores that
+   * changed, and the board after it.
+   */
+  function sowing(state, player, move) {
+    const steps = [];
+    getNextState(state, player, move, steps);
+    return steps;
   }
 
   /** A board is judged by how far ahead the player's store is. */
@@ -136,7 +159,7 @@
 
   const api = {
     PITS, MAX_STONES, NAMES, RING, other, rowOf, total, initialState, isOver, getMoves, landing,
-    getNextState, getStateScore, isValid, stateFor, most, lastMoves,
+    getNextState, getStateScore, isValid, stateFor, most, lastMoves, sowing,
   };
   if (typeof module === "object" && module.exports) module.exports = api;
   else root.Mancala = api;
