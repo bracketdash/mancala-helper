@@ -1,5 +1,5 @@
 const M = window.Mancala;
-const STORAGE_KEY = "mancalahelper", FLIP_KEY = "mancalahelper-flipped";
+const STORAGE_KEY = "mancala", FLIP_KEY = "mancala-flipped";
 
 const containerEl = document.querySelector(".ps-container");
 const statusEl = document.getElementById("status");
