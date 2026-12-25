@@ -1,4 +1,4 @@
-// Mancala Helper rule checks (Kalah). Run with: npm test, or node tests/rules.test.js
+// Mancala rule checks (Kalah). Run with: npm test, or node tests/rules.test.js
 // mancala.js holds the rules the page plays by.
 const Random = require("playset/utils").random;
 const game = require("../mancala.js");

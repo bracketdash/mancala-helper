@@ -1,4 +1,4 @@
-# Mancala Helper
+# Mancala
 
 1. Go here: https://bracketdash.github.io/mancala-helper/
 2. Play the game as normal: tap one of your pits to sow its stones. Bottom goes first, from the row nearest you, and its store is the big pit on the right. The line above the board says whose turn it is. The stones go down one pit at a time, so you can follow where they land and what they take; the pits sown on the last turn stay yellow. The arrow at the top right switches between normal and fast animations. (If your device is set to reduce motion, the numbers just change.) Tap the arrows above the board to turn it around, for someone sitting on the other side. The names follow the screen, so the player who goes first is then Top.
