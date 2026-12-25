@@ -1,5 +1,5 @@
 {
-  "name": "mancala-helper",
+  "name": "mancala",
   "private": true,
   "description": "Play Mancala (Kalah), or set up a game in progress, and see the best move: MinnieMax looks ahead to find it, or plays either side.",
   "scripts": {
